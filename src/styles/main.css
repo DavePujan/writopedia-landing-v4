@@ -1634,6 +1634,15 @@ body:not(.loading) .hero-enter {
 }
 
 @media screen and (max-width: 899px) {
+  .studio-description {
+    height: 158svh;
+  }
+  .home-about {
+    min-height: 215svh;
+  }
+  .pre-footer-spacer {
+    height: 36svh;
+  }
   .about__line--end {
     text-align: left;
     padding-right: 0;

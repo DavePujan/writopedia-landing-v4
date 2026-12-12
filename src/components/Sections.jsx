@@ -236,7 +236,9 @@ export function StatementSection() {
     const txt = textRef.current;
     if (!sec || !txt) return undefined;
 
-    const ctx = gsap.context(() => {
+    const mm = gsap.matchMedia();
+
+    mm.add('(min-width: 900px)', () => {
       ScrollTrigger.create({
         trigger: sec,
         start: 'top top',
@@ -255,9 +257,30 @@ export function StatementSection() {
           txt.style.filter = `blur(${((1 - m) * 7).toFixed(2)}px)`;
         },
       });
-    }, sec);
+    });
 
-    return () => ctx.revert();
+    mm.add('(max-width: 899px)', () => {
+      ScrollTrigger.create({
+        trigger: sec,
+        start: 'top 38%',
+        end: 'bottom 88%',
+        scrub: true,
+        onUpdate: (self) => {
+          const p = self.progress;
+          // Appear promptly as dark garnet tunnel settles (0.02..0.20) -> hold -> fade out before portal
+          let m = 1;
+          if (p < 0.02) m = 0;
+          else if (p < 0.20) m = (p - 0.02) / 0.18;
+          else if (p > 0.86) m = 0;
+          else if (p > 0.68) m = (0.86 - p) / 0.18;
+          m = Math.max(0, Math.min(1, m));
+          txt.style.opacity = String(m);
+          txt.style.filter = `blur(${((1 - m) * 6).toFixed(2)}px)`;
+        },
+      });
+    });
+
+    return () => mm.revert();
   }, []);
 
   return (

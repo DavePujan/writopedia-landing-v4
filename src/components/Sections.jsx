@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
-import { FAQS, INDUSTRIES, KEY_STATS, SERVICES, WORK_PANELS } from '../data/writopedia.js';
+import { FAQS, HERO_PILLARS, INDUSTRIES, KEY_STATS, SERVICES, WORK_PANELS } from '../data/writopedia.js';
 import HeadCanvas from './HeadCanvas.jsx';
 import TelemetryCanvas from './TelemetryCanvas.jsx';
 import StyleSpecCanvas from './StyleSpecCanvas.jsx';
@@ -10,13 +10,14 @@ import TriangleCoverCanvas from './TriangleCoverCanvas.jsx';
 
 gsap.registerPlugin(ScrollTrigger);
 
-function ScrubWords({ text, className = '', light = false }) {
+function ScrubWords({ text, className = '', light = false, triggerRef, start = 'top 78%', end = 'bottom 42%' }) {
   const containerRef = useRef(null);
   const words = text.split(' ');
 
   useEffect(() => {
     const el = containerRef.current;
-    if (!el) return undefined;
+    const triggerEl = triggerRef?.current || el;
+    if (!el || !triggerEl) return undefined;
     const spans = el.querySelectorAll('.scrub-word');
 
     const ctx = gsap.context(() => {
@@ -28,9 +29,9 @@ function ScrubWords({ text, className = '', light = false }) {
           stagger: 0.05,
           ease: 'none',
           scrollTrigger: {
-            trigger: el,
-            start: 'top 78%',
-            end: 'bottom 42%',
+            trigger: triggerEl,
+            start,
+            end,
             scrub: 0.35,
           },
         }
@@ -38,7 +39,7 @@ function ScrubWords({ text, className = '', light = false }) {
     }, el);
 
     return () => ctx.revert();
-  }, [text]);
+  }, [text, triggerRef, start, end]);
 
   return (
     <p ref={containerRef} className={className}>
@@ -52,51 +53,175 @@ function ScrubWords({ text, className = '', light = false }) {
   );
 }
 
-export function HeroSection() {
+function PillarIcon({ kind }) {
+  if (kind === 'sparkles') {
+    return (
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M12 3l1.6 4.4L18 9l-4.4 1.6L12 15l-1.6-4.4L6 9l4.4-1.6L12 3z" />
+        <path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8L19 15z" />
+      </svg>
+    );
+  }
+  if (kind === 'pen') {
+    return (
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M12 19l7-7 3 3-7 7-3-3z" />
+        <path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z" />
+        <path d="M2 2l7.586 7.586" />
+      </svg>
+    );
+  }
+  if (kind === 'growth') {
+    return (
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M3 20h18" />
+        <path d="M6 16v-3" />
+        <path d="M11 16v-6" />
+        <path d="M16 16V9" />
+        <path d="M4 11l5-4 4 2 7-5" />
+        <path d="M17 4h3v3" />
+      </svg>
+    );
+  }
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <circle cx="9" cy="8" r="3" />
+      <path d="M3.5 19c.4-2.8 2.6-4.5 5.5-4.5s5.1 1.7 5.5 4.5" />
+      <circle cx="17" cy="9" r="2.4" />
+      <path d="M16.5 14.8c2 .3 3.7 1.6 4 4.2" />
+    </svg>
+  );
+}
+
+export function HeroSection({ orbitCardsRef, onOpenContact, onWatchShowreel, onPlayClickSfx }) {
   const heroRef = useRef(null);
-  const heroWords = 'Full-service creative, branding, video, and digital solutions—accelerated by proprietary AI workflows.'.split(' ');
-  const locWords = ['AHMEDABAD,', 'IN', '·', 'WORLDWIDE'];
 
   useEffect(() => {
     const el = heroRef.current;
     if (!el) return undefined;
     const content = el.querySelector('.hero__content');
+    const loc = el.querySelector('.hero__location-wrap');
     const ctx = gsap.context(() => {
-      gsap.to(content, {
-        opacity: 0,
-        y: -26,
-        ease: 'none',
-        scrollTrigger: {
-          trigger: el,
-          start: 'top top',
-          end: 'bottom 45%',
-          scrub: true,
-        },
-      });
+      gsap.fromTo(
+        [content, loc].filter(Boolean),
+        { opacity: 1, y: 0 },
+        {
+          opacity: 0,
+          y: -26,
+          ease: 'none',
+          scrollTrigger: {
+            trigger: el,
+            start: 'top top',
+            end: 'bottom 45%',
+            scrub: true,
+          },
+        }
+      );
     }, el);
     return () => ctx.revert();
   }, []);
 
   return (
     <section id="hero" ref={heroRef} className="hero">
-      <h1 className="visually-hidden">Writopedia: Full-Service Creative, Accelerated by AI</h1>
       <div className="hero__content">
-        <p className="hero__statement">
-          {heroWords.map((w, i) => (
-            <span key={i} className="hero-word" style={{ '--wi': i }}>
-              {w}
-              {i < heroWords.length - 1 ? '\u00A0' : ''}
+        <div className="hero__left">
+          <p className="hero__eyebrow hero-enter" style={{ '--ei': 0 }}>
+            <span>HUMAN-LED</span>
+            <span className="hero__eyebrow-sep" aria-hidden="true">/</span>
+            <span>AI-POWERED</span>
+            <span className="hero__eyebrow-sep" aria-hidden="true">/</span>
+            <span>FUTURE-READY</span>
+          </p>
+
+          <h1 className="hero__headline hero-enter" style={{ '--ei': 1 }}>
+            <span className="hero__headline-line">Ideas. Intelligence.</span>
+            <span className="hero__headline-line">
+              <span className="hero__headline-accent">
+                Impact.
+                <svg className="hero__brush" viewBox="0 0 264 24" fill="none" aria-hidden="true">
+                  <path
+                    className="hero__brush-path"
+                    d="M4 13.5C64 6.5 178 4.8 259 10.2"
+                    stroke="currentColor"
+                    strokeWidth="4.2"
+                    strokeLinecap="round"
+                  />
+                  <path
+                    className="hero__brush-path hero__brush-path--sub"
+                    d="M18 19.2C88 13.8 182 12.6 244 16.4"
+                    stroke="currentColor"
+                    strokeWidth="2.4"
+                    strokeLinecap="round"
+                  />
+                </svg>
+              </span>
             </span>
-          ))}
+          </h1>
+
+          <p className="hero__subcopy hero-enter" style={{ '--ei': 2 }}>
+            A digital agency that brings together human creativity, AI automation and cultural intelligence to help brands grow, connect and stay ahead.
+          </p>
+
+          <div className="hero__actions hero-enter" style={{ '--ei': 3 }}>
+            <button
+              type="button"
+              className="hero__cta-primary"
+              onClick={() => {
+                onPlayClickSfx?.();
+                onOpenContact?.();
+              }}
+            >
+              <span>Let&apos;s Build Something</span>
+              <span className="hero__cta-arrow" aria-hidden="true">↗</span>
+            </button>
+
+            <button
+              type="button"
+              className="hero__cta-reel"
+              onClick={() => {
+                onPlayClickSfx?.();
+                onWatchShowreel?.();
+              }}
+            >
+              <span className="hero__reel-circle" aria-hidden="true">
+                <svg width="10" height="12" viewBox="0 0 12 14" fill="currentColor">
+                  <polygon points="2,1 11,7 2,13" />
+                </svg>
+              </span>
+              <span>Watch Showreel</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div className="hero__location-wrap">
+        <p className="hero__location hero-enter" style={{ '--ei': 4 }}>
+          AHMEDABAD, IN · WORLDWIDE
         </p>
-        <p className="hero__location">
-          {locWords.map((w, i) => (
-            <span key={i} className="hero-word" style={{ '--wi': i + 4 }}>
-              {w}
-              {i < locWords.length - 1 ? '\u00A0' : ''}
+      </div>
+
+      <div className="hero__orbit-stage" aria-hidden="true">
+        {HERO_PILLARS.map((pillar, idx) => (
+          <div
+            key={pillar.id}
+            ref={(node) => {
+              if (orbitCardsRef?.current) orbitCardsRef.current[idx] = node;
+            }}
+            className="hero__orbit-card"
+          >
+            <span className="hero__orbit-icon">
+              <PillarIcon kind={pillar.icon} />
             </span>
-          ))}
-        </p>
+            <span className="hero__orbit-title">
+              {pillar.lines.map((line, lIdx) => (
+                <span key={lIdx}>
+                  {line}
+                  {lIdx < pillar.lines.length - 1 ? <br /> : null}
+                </span>
+              ))}
+            </span>
+          </div>
+        ))}
       </div>
     </section>
   );
@@ -147,8 +272,10 @@ export function StatementSection() {
 }
 
 export function AboutSection() {
+  const secRef = useRef(null);
+
   return (
-    <section id="about" className="home-about surface-white" data-light-section="true">
+    <section id="about" ref={secRef} className="home-about surface-white" data-light-section="true">
       <div className="about__pin">
         <h2 className="about__heading">
           <span className="about__line">We see the strategy</span>
@@ -157,6 +284,9 @@ export function AboutSection() {
         <div className="about__intro">
           <ScrubWords
             className="about__body"
+            triggerRef={secRef}
+            start="top -15%"
+            end="bottom 112%"
             text="Writopedia is a next-generation creative, branding, video, and AI solutions agency. We work as an extension of your team—combining photorealistic 3D, commercial storytelling, and custom AI pipelines to deliver campaign scale without sacrificing craft."
           />
         </div>
@@ -329,6 +459,27 @@ export function WorkSection({ onOpenContact, onPlayClickSfx }) {
       });
     });
 
+    mm.add('(max-width: 899px)', () => {
+      cards.forEach((card) => {
+        gsap.fromTo(
+          card,
+          { y: 28, opacity: 0.55, scale: 0.965 },
+          {
+            y: 0,
+            opacity: 1,
+            scale: 1,
+            ease: 'none',
+            scrollTrigger: {
+              trigger: card,
+              start: 'top 92%',
+              end: 'top 48%',
+              scrub: 0.35,
+            },
+          }
+        );
+      });
+    });
+
     return () => mm.revert();
   }, []);
 
@@ -391,6 +542,49 @@ export function IndustriesSection({ onOpenContact, onPlayClickSfx }) {
         },
       });
       return () => tween.kill();
+    });
+
+    mm.add('(max-width: 899px)', () => {
+      const cols = Array.from(track.querySelectorAll('.industry-col'));
+
+      ScrollTrigger.create({
+        trigger: sec,
+        start: 'top 15%',
+        end: 'bottom 82%',
+        scrub: true,
+        onUpdate: (self) => {
+          if (rail) rail.style.setProperty('--rail-p', Math.max(0.14, self.progress).toFixed(4));
+        },
+      });
+
+      cols.forEach((col, idx) => {
+        gsap.fromTo(
+          col,
+          { y: 26, opacity: 0.3, scale: 0.98 },
+          {
+            y: 0,
+            opacity: 1,
+            scale: 1,
+            ease: 'none',
+            scrollTrigger: {
+              trigger: col,
+              start: 'top 92%',
+              end: 'top 52%',
+              scrub: 0.35,
+            },
+          }
+        );
+
+        if (idx < INDUSTRIES.length) {
+          ScrollTrigger.create({
+            trigger: col,
+            start: 'top 46%',
+            end: 'bottom 46%',
+            onEnter: () => setStepNum(idx + 1),
+            onEnterBack: () => setStepNum(idx + 1),
+          });
+        }
+      });
     });
 
     return () => mm.revert();
@@ -562,7 +756,6 @@ export function LeadershipSection() {
 export function FooterSection({
   onOpenContact,
   onOpenLegal,
-  onOpenCookies,
   onPlayClickSfx,
   isMuted,
   onToggleMute,
@@ -636,9 +829,6 @@ export function FooterSection({
             </button>
             <button type="button" onClick={() => onOpenLegal('privacy')}>
               PRIVACY
-            </button>
-            <button type="button" onClick={onOpenCookies}>
-              COOKIES
             </button>
             <span>© 2026</span>
           </div>

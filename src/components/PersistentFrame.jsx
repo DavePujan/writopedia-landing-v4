@@ -196,9 +196,18 @@ export default function PersistentFrame({
                   />
                 </svg>
               </button>
-              <span className="player__title" title={currentTrack.title}>
+              <button
+                type="button"
+                className="player__title"
+                title={currentTrack.title}
+                aria-label={`${isMuted ? 'Play' : 'Pause'} ${currentTrack.title}`}
+                onClick={() => {
+                  onPlayClickSfx?.();
+                  onToggleMute?.();
+                }}
+              >
                 {currentTrack.title}
-              </span>
+              </button>
               <button
                 type="button"
                 aria-label="Next track"

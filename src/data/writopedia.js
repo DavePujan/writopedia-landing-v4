@@ -30,6 +30,13 @@ export const NAV_ITEMS = [
   { label: 'CONTACT', href: '#footer', drawerLabel: 'Contact' },
 ];
 
+export const HERO_PILLARS = [
+  { id: 'ai-automation', lines: ['AI', 'Automation'], label: 'AI Automation', icon: 'sparkles' },
+  { id: 'creative-content', lines: ['Creative', '& Content'], label: 'Creative & Content', icon: 'pen' },
+  { id: 'digital-growth', lines: ['Digital', 'Growth'], label: 'Digital Growth', icon: 'growth' },
+  { id: 'pop-culturization', lines: ['Pop-', 'Culturization'], label: 'Pop-Culturization', icon: 'community' },
+];
+
 export const SERVICES = [
   {
     num: '01',

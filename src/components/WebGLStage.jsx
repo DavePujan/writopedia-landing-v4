@@ -7,12 +7,14 @@ import { EXRLoader } from 'three/examples/jsm/loaders/EXRLoader.js';
 import {
   BACKGROUND_FRAG,
   BACKGROUND_VERT,
-  DUST_FRAG,
-  DUST_VERT,
   EMBLEM_FRAG,
   EMBLEM_VERT,
   ORB_FRAG,
   ORB_VERT,
+  ORB_W_FRAG,
+  ORB_W_VERT,
+  ORBIT_RING_FRAG,
+  ORBIT_RING_VERT,
   PORTAL_FRAG,
 } from '../webgl/shaders.js';
 
@@ -44,6 +46,7 @@ function createFallbackEnvTexture() {
 export default function WebGLStage({
   scrollStateRef,
   audioLevelRef,
+  orbitCardsRef,
   paused,
   reduceMotion,
   onReadyProgress,
@@ -174,40 +177,102 @@ export default function WebGLStage({
       depthWrite: false,
     });
 
-    const orbGroup = new THREE.Group();
-    orbGroup.add(new THREE.Mesh(orbGeo, orbSolidMat), new THREE.Mesh(orbGeo, orbWireMat));
-    scene.add(orbGroup);
+    const orbSolidMesh = new THREE.Mesh(orbGeo, orbSolidMat);
+    orbSolidMesh.renderOrder = 1;
+    const orbWireMesh = new THREE.Mesh(orbGeo, orbWireMat);
+    orbWireMesh.renderOrder = 2;
 
-    // Dust glints
-    const dustCount = 110;
-    const dustPos = new Float32Array(dustCount * 3);
-    const dustSeeds = new Float32Array(dustCount);
-    for (let i = 0; i < dustCount; i++) {
-      dustPos[i * 3] = (Math.random() - 0.5) * 14;
-      dustPos[i * 3 + 1] = (Math.random() - 0.5) * 9;
-      dustPos[i * 3 + 2] = (Math.random() - 0.5) * 7 - 1;
-      dustSeeds[i] = Math.random();
+    // Curved spherical halftone 'W' emblem floating just proud of the orb front face
+    const wEmblemGeo = new THREE.PlaneGeometry(0.96, 0.64, 28, 20);
+    const wPos = wEmblemGeo.attributes.position;
+    const wNorm = wEmblemGeo.attributes.normal;
+    const wRadius = 1.135;
+    for (let i = 0; i < wPos.count; i++) {
+      const px = wPos.getX(i);
+      const py = wPos.getY(i);
+      const pz = Math.sqrt(Math.max(0.08, wRadius * wRadius - px * px - py * py));
+      wPos.setXYZ(i, px, py, pz);
+      const len = Math.hypot(px, py, pz) || 1;
+      wNorm.setXYZ(i, px / len, py / len, pz / len);
     }
-    const dustGeo = new THREE.BufferGeometry();
-    dustGeo.setAttribute('position', new THREE.BufferAttribute(dustPos, 3));
-    dustGeo.setAttribute('aSeed', new THREE.BufferAttribute(dustSeeds, 1));
-    const dustColor = new THREE.Color('#E11D48');
-    const dustUniforms = {
-      u_time: { value: 0 },
-      u_pointSize: { value: 14 * dpr },
-      u_appear: { value: 1 },
-      u_color: { value: dustColor },
-    };
-    const dustMat = new THREE.ShaderMaterial({
-      uniforms: dustUniforms,
-      vertexShader: DUST_VERT,
-      fragmentShader: DUST_FRAG,
+    wPos.needsUpdate = true;
+    wNorm.needsUpdate = true;
+
+    const wEmblemMat = new THREE.ShaderMaterial({
+      uniforms: {
+        u_time: { value: 0 },
+        u_alpha: { value: 1 },
+        u_beat: { value: 0 },
+      },
+      vertexShader: ORB_W_VERT,
+      fragmentShader: ORB_W_FRAG,
       transparent: true,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
     });
-    const dustPoints = new THREE.Points(dustGeo, dustMat);
-    scene.add(dustPoints);
+    const wEmblemMesh = new THREE.Mesh(wEmblemGeo, wEmblemMat);
+    wEmblemMesh.rotation.z = -0.04;
+    wEmblemMesh.renderOrder = 3;
+
+    const orbShellPivot = new THREE.Group();
+    orbShellPivot.add(orbSolidMesh, orbWireMesh);
+
+    const orbGroup = new THREE.Group();
+    orbGroup.add(orbShellPivot, wEmblemMesh);
+    scene.add(orbGroup);
+
+    // Tilted rotating 3D glass orbital rings + anchor nodes for hero cards
+    const heroAccentsGroup = new THREE.Group();
+    scene.add(heroAccentsGroup);
+
+    const orbitRig1 = new THREE.Group();
+    const orbitRig2 = new THREE.Group();
+    heroAccentsGroup.add(orbitRig1, orbitRig2);
+
+    const ringGeo1 = new THREE.TorusGeometry(1.56, 0.034, 24, 144);
+    const ringMat1 = new THREE.ShaderMaterial({
+      uniforms: {
+        u_time: { value: 0 },
+        u_alpha: { value: 1 },
+        u_speed: { value: 0.085 },
+        u_phase: { value: 0.12 },
+        u_beat: { value: 0 },
+      },
+      vertexShader: ORBIT_RING_VERT,
+      fragmentShader: ORBIT_RING_FRAG,
+      transparent: true,
+      depthWrite: false,
+    });
+    const ringMesh1 = new THREE.Mesh(ringGeo1, ringMat1);
+    ringMesh1.renderOrder = 4;
+    orbitRig1.add(ringMesh1);
+
+    const ringGeo2 = new THREE.TorusGeometry(1.44, 0.022, 20, 128);
+    const ringMat2 = new THREE.ShaderMaterial({
+      uniforms: {
+        u_time: { value: 0 },
+        u_alpha: { value: 1 },
+        u_speed: { value: 0.068 },
+        u_phase: { value: 0.62 },
+        u_beat: { value: 0 },
+      },
+      vertexShader: ORBIT_RING_VERT,
+      fragmentShader: ORBIT_RING_FRAG,
+      transparent: true,
+      depthWrite: false,
+    });
+    const ringMesh2 = new THREE.Mesh(ringGeo2, ringMat2);
+    ringMesh2.renderOrder = 4;
+    orbitRig2.add(ringMesh2);
+
+    const orbitAnchor0 = new THREE.Object3D(); // AI Automation (Ring 1 top-right)
+    const orbitAnchor1 = new THREE.Object3D(); // Creative & Content (Ring 2 left)
+    const orbitAnchor2 = new THREE.Object3D(); // Digital Growth (Ring 2 right)
+    const orbitAnchor3 = new THREE.Object3D(); // Pop-Culturization (Ring 1 bottom-right)
+    orbitRig1.add(orbitAnchor0, orbitAnchor3);
+    orbitRig2.add(orbitAnchor1, orbitAnchor2);
+    const orbitAnchors = [orbitAnchor0, orbitAnchor1, orbitAnchor2, orbitAnchor3];
+    const tmpAnchorProj = new THREE.Vector3();
 
     // Footer liquid-chrome emblem (pure envMap reflection, minimal diffuse fill)
     const emblemGroup = new THREE.Group();
@@ -228,6 +293,8 @@ export default function WebGLStage({
       u_resolution: { value: new THREE.Vector2(width * dpr, height * dpr) },
       u_pointer: { value: new THREE.Vector2(0.5, 0.5) },
       u_pointerSpot: { value: 0 },
+      u_audioLevel: { value: 0 },
+      u_beat: { value: 0 },
     };
 
     const emblemSolidMat = new THREE.ShaderMaterial({
@@ -341,18 +408,48 @@ export default function WebGLStage({
     const INTERACTIVE_SELECTOR =
       'a, button, input, textarea, select, label, [role="button"], [role="dialog"], .product-panel__media-wrap';
 
+    // One-time initial landing beat + diagonal 360° spin constants
+    const BEAT_TURN_TARGET = Math.PI * 2;
+    const SPIN_SPEED = (266 * Math.PI) / 180;
+    const SPIN_HYPOT = Math.hypot(-1299, 678);
+    const SPIN_AXIS_Y = -1299 / SPIN_HYPOT;
+    const SPIN_AXIS_X = 678 / SPIN_HYPOT;
+    const SPIN_EASE_RATE = -Math.log(1 - 0.1) * 60;
+    const BEAT_RISE_SEC = 0.25;
+    const BEAT_RETRY_SEC = 2;
+
+    let beatState = null;
+    let nextBeatAt = 2.4;
+    let initialBeatDone = false;
+    let beatRotY = 0;
+    let beatRotX = 0;
+
+    const triggerOrbBeat = (nowSec) => {
+      beatState = {
+        speed: SPIN_SPEED / 2,
+        from: nowSec,
+        held: BEAT_TURN_TARGET / SPIN_SPEED,
+        eased: 0,
+        turned: 0,
+      };
+    };
+
     let clockElapsed = 0;
 
     const handlePointerMove = (e) => {
+      if (typeof e.clientX !== 'number' || typeof e.clientY !== 'number') return;
       const isTouch = e.pointerType === 'touch';
-      if (!isTouch) {
-        hasPointerMoved = true;
-        pointerSpotTarget = 1;
-      }
       pointerTarget.set(
         e.clientX / Math.max(1, window.innerWidth),
         1 - e.clientY / Math.max(1, window.innerHeight)
       );
+      if (!isTouch) {
+        if (!hasPointerMoved || pointerSpotTarget === 0) {
+          pointerCurrent.copy(pointerTarget);
+        }
+        hasPointerMoved = true;
+        pointerSpotTarget = 1;
+      }
       emblemHovered =
         !isTouch && Boolean(e.target?.closest?.('.footer__emblem-stage'));
 
@@ -414,7 +511,10 @@ export default function WebGLStage({
     };
 
     window.addEventListener('pointermove', handlePointerMove, { passive: true });
+    window.addEventListener('mousemove', handlePointerMove, { passive: true });
+    document.documentElement.addEventListener('pointerenter', handlePointerMove, { passive: true });
     document.addEventListener('mouseleave', handlePointerLeave);
+    window.addEventListener('blur', handlePointerLeave);
     window.addEventListener('pointerdown', handlePointerDown, { passive: true });
     window.addEventListener('pointerup', handlePointerUp, { passive: true });
     window.addEventListener('pointercancel', handlePointerCancel, { passive: true });
@@ -440,7 +540,6 @@ export default function WebGLStage({
       emblemSolidMat.uniforms.u_pxRatio.value = ratio;
       emblemWireMat.uniforms.u_resolution.value.set(w * ratio, h * ratio);
       emblemWireMat.uniforms.u_pxRatio.value = ratio;
-      dustUniforms.u_pointSize.value = 14 * ratio;
     };
     window.addEventListener('resize', handleResize);
 
@@ -469,12 +568,29 @@ export default function WebGLStage({
       bgUniforms.u_time.value = elapsed;
       portalUniforms.u_time.value = elapsed;
       orbSharedUniforms.u_time.value = elapsed;
-      dustUniforms.u_time.value = elapsed;
+      wEmblemMat.uniforms.u_time.value = elapsed;
+      ringMat1.uniforms.u_time.value = elapsed;
+      ringMat2.uniforms.u_time.value = elapsed;
 
-      const audioVal = audioLevelRef?.current || 0;
+      const audioState = audioLevelRef?.current;
+      const rawAudioVal = typeof audioState === 'number' ? audioState : audioState?.level || 0;
+      const rawAudioBass = typeof audioState === 'number' ? audioState : audioState?.bass || 0;
+      const rawAudioBeat = typeof audioState === 'number' ? audioState : audioState?.beat || 0;
+
+      const audioVal = isStatic ? 0 : rawAudioVal;
+      const audioBass = isStatic ? 0 : rawAudioBass;
+      const audioBeat = isStatic ? 0 : rawAudioBeat;
+
       bgUniforms.u_audioLevel.value = audioVal;
-      bgUniforms.u_audioPunch.value = audioVal * 1.4;
-      orbSharedUniforms.u_soundIntensity.value = audioVal * 1.25;
+      bgUniforms.u_audioPunch.value = audioVal * 1.4 + audioBeat * 0.45;
+      const targetSound = isStatic
+        ? 0.45
+        : Math.max(0.45, audioBass * 2.5 + audioVal * 1.2 + 0.45);
+      orbSharedUniforms.u_soundIntensity.value +=
+        (targetSound - orbSharedUniforms.u_soundIntensity.value) * Math.min(1, dt * 10);
+
+      emblemSolidMat.uniforms.u_audioLevel.value = audioVal;
+      emblemWireMat.uniforms.u_audioLevel.value = audioVal;
 
       const waveAge = elapsed - waveStart;
       bgUniforms.u_wave.value.z = waveAge >= 0 && waveAge < 1.2 ? waveAge : -1;
@@ -505,32 +621,152 @@ export default function WebGLStage({
       const heroOrbVisible = (st.portalRaw ?? st.portal) < 0.98 && st.aboutWhite < 0.85 && st.progress < 0.35;
       const footerTerrainVisible = footerEnter > 0.01;
       const aspect = camera.aspect || 1;
-      const portraitFactor = 1 - smoothstep(0.6, 1.05, aspect);
-      const restResponsiveScale = Math.max(0.68, Math.min(1, aspect * 1.38));
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      const portraitFactor = 1 - smoothstep(0.65, 1.05, aspect);
+      const desktopFactor = 1 - portraitFactor;
+      const wideFactor = vw > 1440 ? (0.62 + 0.38 * smoothstep(1440, 1920, vw)) * desktopFactor : 0;
+      const tallRoom = smoothstep(700, 900, vh);
+      const largeOrbBoost = 1 + 0.16 * wideFactor * (0.55 + 0.45 * tallRoom);
+      const desktopRestScale = Math.min(0.84, Math.max(0.66, aspect * 0.52));
+      const mobileRestScale = Math.max(0.41, Math.min(0.50, aspect * 0.98)) * (vh < 630 ? 0.85 : vh < 680 ? 0.92 : 1);
+      const restResponsiveScale = mobileRestScale * portraitFactor + desktopRestScale * desktopFactor;
       const domeResponsiveScale = restResponsiveScale + (1 - restResponsiveScale) * domePush;
-      const heroYOffset = portraitFactor * 0.32 * (1 - smoothstep(0.0, 0.5, domeGrow));
+      const narrowDesktopNudge = vw >= 900 && vw < 1024 ? smoothstep(1024, 900, vw) * desktopFactor * 0.14 : 0;
+      const portraitShortLift = portraitFactor * smoothstep(720, 568, vh) * 0.25;
+      const heroRestX =
+        desktopFactor * (Math.min(1.02, Math.max(0.76, aspect * 0.60)) + 0.08 * wideFactor + narrowDesktopNudge);
+      const heroRestY = portraitFactor * (0.80 + portraitShortLift) + desktopFactor * 0.05;
+      const heroBlend = 1 - smoothstep(0.0, 0.62, domeGrow);
+      const heroXOffset = heroRestX * heroBlend;
+      const heroYOffset = heroRestY * heroBlend;
+      const heroAccentAlpha =
+        (1 - smoothstep(0.02, 0.42, domeGrow)) * (1 - smoothstep(0.0, 0.35, portalVal));
+
+      // One-time initial beat + diagonal spin on load (no repeating periodic loop) + live song beat fusion
+      const inHeroSection = heroOrbVisible && !footerTerrainVisible && st.progress < 0.18;
+      let idleBeat = 0;
+      if (!isStatic) {
+        if (!initialBeatDone && elapsed >= nextBeatAt) {
+          const canBeat = inHeroSection && !beatState && audioVal < 0.08 && !document.hidden;
+          if (canBeat) {
+            triggerOrbBeat(elapsed);
+            initialBeatDone = true;
+            nextBeatAt = Infinity;
+          } else {
+            nextBeatAt = elapsed + BEAT_RETRY_SEC;
+          }
+        }
+
+        if (beatState) {
+          const age = elapsed - beatState.from;
+          const holding = age < beatState.held;
+          const base = holding ? beatState.speed : 0;
+          beatState.eased += (base - beatState.eased) * (1 - Math.exp(-SPIN_EASE_RATE * dt));
+          const angularVel = base + beatState.eased;
+          if (!holding && angularVel < 0.01) {
+            beatState = null;
+          } else {
+            beatState.turned += angularVel * dt;
+            const decay = Math.max(0, 1 - beatState.turned / BEAT_TURN_TARGET);
+            const tRise = Math.min(1, age / BEAT_RISE_SEC);
+            idleBeat = tRise * tRise * (3 - 2 * tRise) * decay;
+            beatRotY += angularVel * dt * SPIN_AXIS_Y;
+            beatRotX += angularVel * dt * SPIN_AXIS_X;
+          }
+        } else {
+          // Gently relax any residual turn back to nearest clean front-facing alignment
+          beatRotY *= Math.exp(-4 * dt);
+          beatRotX *= Math.exp(-4 * dt);
+        }
+      } else {
+        beatState = null;
+        beatRotY = 0;
+        beatRotX = 0;
+      }
+
+      const activeBeat = isStatic ? 0 : Math.min(1, Math.max(idleBeat, audioBeat));
+      orbSharedUniforms.u_beat.value = activeBeat;
+      wEmblemMat.uniforms.u_beat.value = activeBeat;
+      ringMat1.uniforms.u_beat.value = activeBeat;
+      ringMat2.uniforms.u_beat.value = activeBeat;
+      emblemSolidMat.uniforms.u_beat.value = activeBeat;
+      emblemWireMat.uniforms.u_beat.value = activeBeat;
 
       orbSharedUniforms.u_tunnel.value = tunnelVal;
-      dustColor.setRGB(
-        0.88 + tunnelVal * 0.11,
-        0.11 + tunnelVal * 0.55,
-        0.28 + tunnelVal * 0.44
-      );
 
       if (heroOrbVisible) {
         orbGroup.visible = true;
-        // During statement hold (domePush === 0), orb stays a poised central dark sphere (~0.92x) matching main site.
-        const scale = (0.76 + domeGrow * 0.16 + domePush * 2.75) * domeResponsiveScale;
-        orbGroup.scale.setScalar(scale);
-        orbGroup.position.set(0, heroYOffset, domeGrow * 0.25 + domePush * 2.05);
-        orbGroup.rotation.y = elapsed * 0.16 + (pointerCurrent.x - 0.5) * 0.45 + st.progress * 7.5;
-        orbGroup.rotation.x = (pointerCurrent.y - 0.5) * 0.35 + Math.sin(elapsed * 0.25) * 0.12;
+        // Smooth transition from hero centerpiece (right on desktop, upper-center on mobile) to centered dome
+        const baseScale = (0.88 * largeOrbBoost) * desktopFactor + 0.96 * portraitFactor;
+        const restScale = baseScale * restResponsiveScale;
+        const domeScale = (0.76 + domeGrow * 0.16 + domePush * 2.75) * domeResponsiveScale;
+        const scale = restScale + (domeScale - restScale) * smoothstep(0.0, 0.6, domeGrow);
+        const beatScalePulse = 1 + activeBeat * 0.12 + audioBass * 0.05;
+        orbGroup.scale.setScalar(scale * beatScalePulse);
+        orbGroup.position.set(heroXOffset, heroYOffset, domeGrow * 0.25 + domePush * 2.05);
+
+        const swayY = Math.sin(elapsed * 0.55) * 0.14 + (pointerCurrent.x - 0.5) * 0.24;
+        const swayX = Math.cos(elapsed * 0.42) * 0.08 + (pointerCurrent.y - 0.5) * 0.18 - audioBeat * 0.04;
+        const domeRotY = elapsed * 0.16 + (pointerCurrent.x - 0.5) * 0.45 + st.progress * 7.5;
+        const domeRotX = (pointerCurrent.y - 0.5) * 0.35 + Math.sin(elapsed * 0.25) * 0.12;
+        const rotMix = smoothstep(0.08, 0.65, domeGrow);
+        orbGroup.rotation.y = swayY + (domeRotY - swayY) * rotMix;
+        orbGroup.rotation.x = swayX + (domeRotX - swayX) * rotMix;
+        // Apply periodic beat diagonal spin only to the orb shell so the dotted W stays front-facing & crisp
+        orbShellPivot.rotation.y = beatRotY * heroBlend * (1 - rotMix);
+        orbShellPivot.rotation.x = beatRotX * heroBlend * (1 - rotMix);
+
         orbSharedUniforms.u_smoothSphere.value = smoothstep(0.08, 0.72, domeGrow);
         orbSharedUniforms.u_wireMix.value = smoothstep(0.15, 0.9, domePush) * 0.88;
         orbSharedUniforms.u_break.value = smoothstep(0.0, 0.82, portalVal);
         orbSharedUniforms.u_alpha.value = 1 - smoothstep(0.45, 0.9, portalVal);
+
+        const showHeroAccents = heroAccentAlpha > 0.01;
+        wEmblemMesh.visible = showHeroAccents;
+        wEmblemMesh.scale.setScalar(1 + activeBeat * 0.065);
+        wEmblemMat.uniforms.u_alpha.value = heroAccentAlpha;
+
+        heroAccentsGroup.visible = showHeroAccents;
+        if (showHeroAccents) {
+          heroAccentsGroup.position.copy(orbGroup.position);
+          heroAccentsGroup.scale.setScalar(scale * (1 + activeBeat * 0.045) * (1 - domeGrow * 0.25));
+          ringMat1.uniforms.u_alpha.value = heroAccentAlpha;
+          ringMat2.uniforms.u_alpha.value = heroAccentAlpha;
+
+          const pTiltX = (pointerCurrent.x - 0.5) * 0.14;
+          const pTiltY = (pointerCurrent.y - 0.5) * 0.12;
+          orbitRig1.rotation.set(
+            0.96 + Math.sin(elapsed * 0.32) * 0.05 + pTiltY,
+            -0.30 + Math.cos(elapsed * 0.28) * 0.06 + pTiltX,
+            0.28
+          );
+          orbitRig2.rotation.set(
+            1.14 - Math.cos(elapsed * 0.30) * 0.05 - pTiltY,
+            0.34 + Math.sin(elapsed * 0.26) * 0.06 + pTiltX,
+            -0.26
+          );
+
+          // Rings & cards rotate together at a very slow, smooth orbital speed
+          const ring1Spin = elapsed * 0.048;
+          const ring2Spin = elapsed * 0.038;
+          ringMesh1.rotation.z = ring1Spin;
+          ringMesh2.rotation.z = ring2Spin;
+
+          const a0 = Math.PI * 0.40 + ring1Spin; // AI Automation (Ring 1)
+          const a1 = Math.PI * 1.04 + ring2Spin; // Creative & Content (Ring 2)
+          const a2 = Math.PI * 0.04 + ring2Spin; // Digital Growth (Ring 2)
+          const a3 = -Math.PI * 0.42 + ring1Spin; // Pop-Culturization (Ring 1)
+          orbitAnchor0.position.set(Math.cos(a0) * 1.56, Math.sin(a0) * 1.66, 0.24);
+          orbitAnchor1.position.set(Math.cos(a1) * 1.56, Math.sin(a1) * 1.52, 0.18);
+          orbitAnchor2.position.set(Math.cos(a2) * 1.60, Math.sin(a2) * 1.52, 0.22);
+          orbitAnchor3.position.set(Math.cos(a3) * 1.56, Math.sin(a3) * 1.66, 0.24);
+        }
       } else if (footerTerrainVisible) {
         orbGroup.visible = true;
+        orbShellPivot.rotation.set(0, 0, 0);
+        wEmblemMesh.visible = false;
+        heroAccentsGroup.visible = false;
         orbGroup.scale.setScalar(2.6 * restResponsiveScale);
         orbGroup.position.set(0, -4.35 + footerEnter * 0.92, 0.5);
         orbGroup.rotation.y = elapsed * 0.09;
@@ -542,10 +778,51 @@ export default function WebGLStage({
         orbSharedUniforms.u_alpha.value = footerEnter * 0.88;
       } else {
         orbGroup.visible = false;
+        wEmblemMesh.visible = false;
+        heroAccentsGroup.visible = false;
       }
 
-      dustUniforms.u_appear.value = 1 - st.aboutWhite;
-      dustPoints.rotation.y = elapsed * 0.02;
+      // Sync projected 3D orbital cards across desktop & small screens with subtle tilt & depth translucency
+      const cardEls = orbitCardsRef?.current;
+      if (cardEls && cardEls.length) {
+        const showCards = heroOrbVisible && heroAccentAlpha > 0.02;
+        if (showCards) {
+          heroAccentsGroup.updateMatrixWorld(true);
+        }
+        const isSmall = vw < 900;
+        const smallCardScale = isSmall ? Math.max(0.82, Math.min(0.95, vw / 420)) : 1;
+        const padX = isSmall ? 54 : 80;
+        const cardTilts = [
+          { rx: 8, ry: -10, rz: 2.6 },
+          { rx: 6, ry: 11, rz: -2.8 },
+          { rx: 6, ry: -11, rz: 2.8 },
+          { rx: -8, ry: -8, rz: -2.2 },
+        ];
+        for (let i = 0; i < cardEls.length; i++) {
+          const el = cardEls[i];
+          const anchor = orbitAnchors[i];
+          if (!el || !anchor) continue;
+          if (!showCards) {
+            if (el.style.visibility !== 'hidden') {
+              el.style.opacity = '0';
+              el.style.visibility = 'hidden';
+            }
+            continue;
+          }
+          anchor.getWorldPosition(tmpAnchorProj);
+          const worldZ = tmpAnchorProj.z;
+          tmpAnchorProj.project(camera);
+          const rawX = (tmpAnchorProj.x * 0.5 + 0.5) * vw;
+          const sx = isSmall ? Math.max(padX, Math.min(vw - padX, rawX)) : rawX;
+          const sy = (-tmpAnchorProj.y * 0.5 + 0.5) * vh;
+          const depthScale = Math.max(0.86, Math.min(1.06, 0.96 + worldZ * 0.065)) * smallCardScale;
+          const depthAlpha = 0.64 + 0.36 * smoothstep(-0.7, 0.55, worldZ);
+          const tilt = cardTilts[i] || { rx: 0, ry: 0, rz: 0 };
+          el.style.visibility = 'visible';
+          el.style.opacity = (heroAccentAlpha * depthAlpha).toFixed(3);
+          el.style.transform = `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0) translate(-50%, -50%) perspective(850px) rotateX(${tilt.rx}deg) rotateY(${tilt.ry}deg) rotateZ(${tilt.rz}deg) scale(${depthScale.toFixed(3)})`;
+        }
+      }
 
       const emblemFade = smoothstep(0.28, 0.92, footerEnter);
       const emblemProj = emblemGroup.position.clone().project(camera);
@@ -587,7 +864,10 @@ export default function WebGLStage({
       disposed = true;
       renderer.setAnimationLoop(null);
       window.removeEventListener('pointermove', handlePointerMove);
+      window.removeEventListener('mousemove', handlePointerMove);
+      document.documentElement.removeEventListener('pointerenter', handlePointerMove);
       document.removeEventListener('mouseleave', handlePointerLeave);
+      window.removeEventListener('blur', handlePointerLeave);
       window.removeEventListener('pointerdown', handlePointerDown);
       window.removeEventListener('pointerup', handlePointerUp);
       window.removeEventListener('pointercancel', handlePointerCancel);
@@ -602,8 +882,12 @@ export default function WebGLStage({
       orbGeo.dispose();
       orbSolidMat.dispose();
       orbWireMat.dispose();
-      dustGeo.dispose();
-      dustMat.dispose();
+      wEmblemGeo.dispose();
+      wEmblemMat.dispose();
+      ringGeo1.dispose();
+      ringMat1.dispose();
+      ringGeo2.dispose();
+      ringMat2.dispose();
       fallbackEnv.dispose();
       loadedEnvRaw?.dispose();
       loadedEnvRT?.dispose();
@@ -611,7 +895,7 @@ export default function WebGLStage({
       portalRenderer.dispose();
       renderer.dispose();
     };
-  }, [scrollStateRef, audioLevelRef, onReadyProgress]);
+  }, [scrollStateRef, audioLevelRef, orbitCardsRef, onReadyProgress]);
 
   return (
     <>

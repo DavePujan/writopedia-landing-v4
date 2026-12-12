@@ -17,7 +17,7 @@ import {
   StatementSection,
   WorkSection,
 } from './components/Sections.jsx';
-import { A11yPanel, ContactModal, CookieBanner, LegalModal } from './components/Modals.jsx';
+import { A11yPanel, ContactModal, LegalModal, ShowreelModal } from './components/Modals.jsx';
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -38,15 +38,16 @@ export default function App() {
   const [activeChapter, setActiveChapter] = useState({ num: '', label: '' });
   const [tourState, setTourState] = useState({ running: false, mode: 'hero' });
 
-  const [cookieOpen, setCookieOpen] = useState(false);
   const [a11yOpen, setA11yOpen] = useState(false);
   const [contactOpen, setContactOpen] = useState(false);
+  const [showreelOpen, setShowreelOpen] = useState(false);
   const [legalKind, setLegalKind] = useState(null);
   const [a11y, setA11y] = useState(DEFAULT_A11Y);
   const [insights, setInsights] = useState({ minutes: 0, scrollPct: 0, interactions: 0 });
 
   const [isMuted, setIsMuted] = useState(true);
   const [trackIndex, setTrackIndex] = useState(0);
+  const showreelPausedMusicRef = useRef(false);
 
   const scrollProgressRef = useRef(0);
   const scrollStateRef = useRef({
@@ -58,8 +59,9 @@ export default function App() {
     aboutWhite: 0,
     footer: 0,
   });
-  const audioLevelRef = useRef(0);
+  const audioLevelRef = useRef({ level: 0, bass: 0, beat: 0 });
   const lenisRef = useRef(null);
+  const orbitCardsRef = useRef([]);
   const tourRafRef = useRef(0);
   const tourRunningRef = useRef(false);
 
@@ -69,14 +71,10 @@ export default function App() {
   const analyserRef = useRef(null);
   const freqDataRef = useRef(null);
 
-  // Show cookie sheet cleanly after loader finishes + safety timeout
+  // Safety loader completion timeout
   useEffect(() => {
     const t = setTimeout(() => setLoadProgress(100), 3000);
     return () => clearTimeout(t);
-  }, []);
-
-  const handleLoaderDone = useCallback(() => {
-    setTimeout(() => setCookieOpen(true), 450);
   }, []);
 
   // Apply accessibility classes to <html>
@@ -98,20 +96,50 @@ export default function App() {
     clickSfxRef.current = clickAudio;
 
     const music = new Audio(AUDIO_TRACKS[0].src);
+    music.crossOrigin = 'anonymous';
     music.loop = true;
-    music.volume = 0.4;
+    music.volume = 0.45;
     audioRef.current = music;
 
     let raf = 0;
+    let avgBass = 0;
+    let beatEnv = 0;
     const sampleAudio = () => {
       if (analyserRef.current && freqDataRef.current && !music.paused) {
         analyserRef.current.getByteFrequencyData(freqDataRef.current);
-        let sum = 0;
-        const len = Math.min(24, freqDataRef.current.length);
-        for (let i = 0; i < len; i++) sum += freqDataRef.current[i];
-        audioLevelRef.current = sum / (len * 255);
+        const data = freqDataRef.current;
+        let bassSum = 0;
+        const bassBins = Math.min(6, data.length);
+        for (let i = 0; i < bassBins; i++) bassSum += data[i];
+        const bass = Math.min(1, (bassSum / (Math.max(1, bassBins) * 255)) * 1.55);
+
+        let midSum = 0;
+        const midEnd = Math.min(32, data.length);
+        for (let i = bassBins; i < midEnd; i++) midSum += data[i];
+        const level = Math.min(1, ((bassSum + midSum) / (Math.max(1, midEnd) * 255)) * 1.55);
+
+        avgBass = avgBass * 0.86 + bass * 0.14;
+        const transient = Math.max(0, bass - avgBass);
+        if (transient > 0.025) {
+          beatEnv = Math.min(1, Math.max(beatEnv, transient * 8.5 + bass * 0.42));
+        } else {
+          beatEnv *= 0.87;
+        }
+        const prev = audioLevelRef.current;
+        audioLevelRef.current = {
+          level: prev.level * 0.6 + level * 0.4,
+          bass: prev.bass * 0.55 + bass * 0.45,
+          beat: Math.max(beatEnv, bass * 0.48),
+        };
       } else {
-        audioLevelRef.current *= 0.9;
+        avgBass *= 0.9;
+        beatEnv *= 0.88;
+        const prev = audioLevelRef.current;
+        audioLevelRef.current = {
+          level: prev.level * 0.9,
+          bass: prev.bass * 0.9,
+          beat: prev.beat * 0.88,
+        };
       }
       raf = requestAnimationFrame(sampleAudio);
     };
@@ -131,7 +159,8 @@ export default function App() {
       const ctx = new Ctx();
       const src = ctx.createMediaElementSource(music);
       const analyser = ctx.createAnalyser();
-      analyser.fftSize = 64;
+      analyser.fftSize = 256;
+      analyser.smoothingTimeConstant = 0.72;
       src.connect(analyser);
       analyser.connect(ctx.destination);
       audioCtxRef.current = ctx;
@@ -271,6 +300,7 @@ export default function App() {
       const bottomLight = !bottomDark;
 
       const root = document.documentElement;
+      root.classList.toggle('is-scrolled', scrollY > 40);
       root.classList.toggle('surface-top-light', topLight);
       root.classList.toggle('surface-bottom-light', bottomLight);
       root.classList.toggle('surface-cursor-light', topLight || bottomLight);
@@ -421,11 +451,49 @@ export default function App() {
     [stopTour]
   );
 
+  const handleOpenShowreel = useCallback(() => {
+    const music = audioRef.current;
+    if (music && !music.paused) {
+      showreelPausedMusicRef.current = true;
+      music.pause();
+      setIsMuted(true);
+    } else {
+      showreelPausedMusicRef.current = false;
+    }
+    setShowreelOpen(true);
+  }, []);
+
+  const handleCloseShowreel = useCallback(() => {
+    setShowreelOpen(false);
+    if (showreelPausedMusicRef.current) {
+      showreelPausedMusicRef.current = false;
+      const music = audioRef.current;
+      if (music) {
+        ensureAudioAnalyser();
+        audioCtxRef.current?.resume?.();
+        music.play().catch(() => {});
+        setIsMuted(false);
+      }
+    }
+  }, [ensureAudioAnalyser]);
+
+  // Freeze smooth page scrolling while modal popups are active
+  useEffect(() => {
+    const lenis = lenisRef.current;
+    if (!lenis) return;
+    if (showreelOpen || contactOpen || Boolean(legalKind)) {
+      lenis.stop?.();
+    } else {
+      lenis.start?.();
+    }
+  }, [showreelOpen, contactOpen, legalKind]);
+
   // Keyboard shortcuts
   useEffect(() => {
     if (!a11y.keyboardShortcuts) return undefined;
     const onKey = (e) => {
       if (['INPUT', 'TEXTAREA'].includes(document.activeElement?.tagName)) return;
+      if (showreelOpen) return;
       if (e.key === 'Escape') {
         setA11yOpen(false);
         setContactOpen(false);
@@ -440,7 +508,7 @@ export default function App() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [a11y.keyboardShortcuts, toggleTour, toggleMute]);
+  }, [a11y.keyboardShortcuts, showreelOpen, toggleTour, toggleMute]);
 
   return (
     <>
@@ -448,11 +516,12 @@ export default function App() {
         Skip to content
       </a>
 
-      <Preloader targetProgress={loadProgress} onFinished={handleLoaderDone} />
+      <Preloader targetProgress={loadProgress} />
 
       <WebGLStage
         scrollStateRef={scrollStateRef}
         audioLevelRef={audioLevelRef}
+        orbitCardsRef={orbitCardsRef}
         paused={a11y.pause3D}
         reduceMotion={a11y.reduceMotion}
         onReadyProgress={setLoadProgress}
@@ -476,7 +545,12 @@ export default function App() {
       />
 
       <main id="main-content">
-        <HeroSection />
+        <HeroSection
+          orbitCardsRef={orbitCardsRef}
+          onOpenContact={() => setContactOpen(true)}
+          onWatchShowreel={handleOpenShowreel}
+          onPlayClickSfx={playClickSfx}
+        />
         <StatementSection />
         <AboutSection />
         <ServicesSection />
@@ -486,18 +560,11 @@ export default function App() {
         <FooterSection
           onOpenContact={() => setContactOpen(true)}
           onOpenLegal={(k) => setLegalKind(k)}
-          onOpenCookies={() => setCookieOpen(true)}
           onPlayClickSfx={playClickSfx}
           isMuted={isMuted}
           onToggleMute={toggleMute}
         />
       </main>
-
-      <CookieBanner
-        visible={cookieOpen}
-        onClose={() => setCookieOpen(false)}
-        onOpenLegal={(k) => setLegalKind(k)}
-      />
 
       <A11yPanel
         open={a11yOpen}
@@ -512,6 +579,8 @@ export default function App() {
         onClose={() => setContactOpen(false)}
         onOpenLegal={(k) => setLegalKind(k)}
       />
+
+      <ShowreelModal open={showreelOpen} onClose={handleCloseShowreel} />
 
       <LegalModal kind={legalKind} onClose={() => setLegalKind(null)} />
     </>

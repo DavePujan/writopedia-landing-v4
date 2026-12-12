@@ -51,6 +51,7 @@ export default function CustomCursor() {
     let cx = -100;
     let cy = -100;
     let isActive = false;
+    let lastTouchAt = 0;
     let lastMx = 0;
     let lastMy = 0;
     let lastTime = performance.now();
@@ -151,7 +152,11 @@ export default function CustomCursor() {
 
     const onPointerEvent = (e) => {
       if (e.pointerType === 'touch') {
+        lastTouchAt = performance.now();
         deactivate();
+        return;
+      }
+      if ((e.type === 'mousemove' || !e.pointerType) && performance.now() - lastTouchAt < 1000) {
         return;
       }
       if (typeof e.clientX !== 'number' || typeof e.clientY !== 'number') return;
@@ -165,6 +170,7 @@ export default function CustomCursor() {
     };
 
     const onTouchStart = () => {
+      lastTouchAt = performance.now();
       deactivate();
     };
 

@@ -436,22 +436,39 @@ export default function WebGLStage({
 
     let clockElapsed = 0;
 
+    const fineHoverMq = window.matchMedia('(hover: hover) and (pointer: fine)');
+    let lastTouchAt = 0;
+
+    const markTouch = () => {
+      lastTouchAt = performance.now();
+      pointerSpotTarget = 0;
+      emblemHovered = false;
+    };
+
+    const handleHoverChange = (e) => {
+      if (!e.matches) markTouch();
+    };
+
     const handlePointerMove = (e) => {
-      if (typeof e.clientX !== 'number' || typeof e.clientY !== 'number') return;
-      const isTouch = e.pointerType === 'touch';
-      pointerTarget.set(
-        e.clientX / Math.max(1, window.innerWidth),
-        1 - e.clientY / Math.max(1, window.innerHeight)
-      );
-      if (!isTouch) {
-        if (!hasPointerMoved || pointerSpotTarget === 0) {
-          pointerCurrent.copy(pointerTarget);
+      if (e.pointerType === 'touch') {
+        markTouch();
+      } else if (typeof e.clientX === 'number' && typeof e.clientY === 'number') {
+        const isSyntheticAfterTouch =
+          (e.type === 'mousemove' || e.type === 'mouseenter' || !e.pointerType) &&
+          performance.now() - lastTouchAt < 1000;
+        if (fineHoverMq.matches && !isSyntheticAfterTouch) {
+          pointerTarget.set(
+            e.clientX / Math.max(1, window.innerWidth),
+            1 - e.clientY / Math.max(1, window.innerHeight)
+          );
+          if (!hasPointerMoved || pointerSpotTarget === 0) {
+            pointerCurrent.copy(pointerTarget);
+          }
+          hasPointerMoved = true;
+          pointerSpotTarget = 1;
+          emblemHovered = Boolean(e.target?.closest?.('.footer__emblem-stage'));
         }
-        hasPointerMoved = true;
-        pointerSpotTarget = 1;
       }
-      emblemHovered =
-        !isTouch && Boolean(e.target?.closest?.('.footer__emblem-stage'));
 
       if (activePress && e.pointerId === activePress.pointerId) {
         if (Math.hypot(e.clientX - activePress.x, e.clientY - activePress.y) > TAP_SLOP_PX) {
@@ -467,7 +484,7 @@ export default function WebGLStage({
 
     const handlePointerDown = (e) => {
       if (e.pointerType === 'touch') {
-        pointerSpotTarget = 0;
+        markTouch();
       }
       if (!e.isPrimary || (e.button !== undefined && e.button !== 0)) return;
       if (e.target?.closest?.(INTERACTIVE_SELECTOR)) {
@@ -485,6 +502,9 @@ export default function WebGLStage({
     };
 
     const handlePointerUp = (e) => {
+      if (e.pointerType === 'touch') {
+        markTouch();
+      }
       if (!activePress || e.pointerId !== activePress.pointerId) return;
       const press = activePress;
       activePress = null;
@@ -515,10 +535,13 @@ export default function WebGLStage({
     document.documentElement.addEventListener('pointerenter', handlePointerMove, { passive: true });
     document.addEventListener('mouseleave', handlePointerLeave);
     window.addEventListener('blur', handlePointerLeave);
+    window.addEventListener('touchstart', markTouch, { passive: true });
+    window.addEventListener('touchend', markTouch, { passive: true });
     window.addEventListener('pointerdown', handlePointerDown, { passive: true });
     window.addEventListener('pointerup', handlePointerUp, { passive: true });
     window.addEventListener('pointercancel', handlePointerCancel, { passive: true });
     window.addEventListener('scroll', handleWindowScroll, { passive: true });
+    fineHoverMq.addEventListener?.('change', handleHoverChange);
 
     const handleResize = () => {
       const w = window.innerWidth;
@@ -868,11 +891,14 @@ export default function WebGLStage({
       document.documentElement.removeEventListener('pointerenter', handlePointerMove);
       document.removeEventListener('mouseleave', handlePointerLeave);
       window.removeEventListener('blur', handlePointerLeave);
+      window.removeEventListener('touchstart', markTouch);
+      window.removeEventListener('touchend', markTouch);
       window.removeEventListener('pointerdown', handlePointerDown);
       window.removeEventListener('pointerup', handlePointerUp);
       window.removeEventListener('pointercancel', handlePointerCancel);
       window.removeEventListener('scroll', handleWindowScroll);
       window.removeEventListener('resize', handleResize);
+      fineHoverMq.removeEventListener?.('change', handleHoverChange);
       dracoLoader.dispose();
       pmrem.dispose();
       bgGeo.dispose();

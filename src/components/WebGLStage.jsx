@@ -330,6 +330,11 @@ export default function WebGLStage({
     const pointerTarget = new THREE.Vector2(0.5, 0.5);
     const pointerCurrent = new THREE.Vector2(0.5, 0.5);
     let waveStart = -10;
+    let activePress = null;
+    const TAP_SLOP_PX = 8;
+    const SCROLL_SLOP_PX = 4;
+    const INTERACTIVE_SELECTOR =
+      'a, button, input, textarea, select, label, [role="button"], [role="dialog"], .product-panel__media-wrap';
 
     let clockElapsed = 0;
 
@@ -339,17 +344,63 @@ export default function WebGLStage({
         e.clientX / Math.max(1, window.innerWidth),
         1 - e.clientY / Math.max(1, window.innerHeight)
       );
-      emblemHovered = Boolean(e.target?.closest?.('.footer__emblem-stage'));
+      emblemHovered =
+        e.pointerType !== 'touch' && Boolean(e.target?.closest?.('.footer__emblem-stage'));
+
+      if (activePress && e.pointerId === activePress.pointerId) {
+        if (Math.hypot(e.clientX - activePress.x, e.clientY - activePress.y) > TAP_SLOP_PX) {
+          activePress.moved = true;
+        }
+      }
     };
 
     const handlePointerDown = (e) => {
-      if (e.target?.closest?.('a, button, input, textarea, [role="dialog"]')) return;
+      if (!e.isPrimary || (e.button !== undefined && e.button !== 0)) return;
+      if (e.target?.closest?.(INTERACTIVE_SELECTOR)) {
+        activePress = null;
+        return;
+      }
+      activePress = {
+        pointerId: e.pointerId,
+        x: e.clientX,
+        y: e.clientY,
+        scrollY: window.scrollY,
+        moved: false,
+        scrolled: false,
+      };
+    };
+
+    const handlePointerUp = (e) => {
+      if (!activePress || e.pointerId !== activePress.pointerId) return;
+      const press = activePress;
+      activePress = null;
+
+      if (press.moved || press.scrolled) return;
+      if (Math.hypot(e.clientX - press.x, e.clientY - press.y) > TAP_SLOP_PX) return;
+      if (Math.abs(window.scrollY - press.scrollY) > SCROLL_SLOP_PX) return;
+      if (e.target?.closest?.(INTERACTIVE_SELECTOR)) return;
+
       bgUniforms.u_wave.value.set(e.clientX, window.innerHeight - e.clientY, 0);
       waveStart = clockElapsed;
     };
 
+    const handlePointerCancel = (e) => {
+      if (activePress && e.pointerId === activePress.pointerId) {
+        activePress = null;
+      }
+    };
+
+    const handleWindowScroll = () => {
+      if (activePress && Math.abs(window.scrollY - activePress.scrollY) > SCROLL_SLOP_PX) {
+        activePress.scrolled = true;
+      }
+    };
+
     window.addEventListener('pointermove', handlePointerMove, { passive: true });
     window.addEventListener('pointerdown', handlePointerDown, { passive: true });
+    window.addEventListener('pointerup', handlePointerUp, { passive: true });
+    window.addEventListener('pointercancel', handlePointerCancel, { passive: true });
+    window.addEventListener('scroll', handleWindowScroll, { passive: true });
 
     const handleResize = () => {
       const w = window.innerWidth;
@@ -512,6 +563,9 @@ export default function WebGLStage({
       renderer.setAnimationLoop(null);
       window.removeEventListener('pointermove', handlePointerMove);
       window.removeEventListener('pointerdown', handlePointerDown);
+      window.removeEventListener('pointerup', handlePointerUp);
+      window.removeEventListener('pointercancel', handlePointerCancel);
+      window.removeEventListener('scroll', handleWindowScroll);
       window.removeEventListener('resize', handleResize);
       dracoLoader.dispose();
       pmrem.dispose();

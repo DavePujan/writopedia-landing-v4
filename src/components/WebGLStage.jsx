@@ -126,6 +126,7 @@ export default function WebGLStage({
       u_audioLevel: { value: 0 },
       u_audioPunch: { value: 0 },
       u_pxRatio: { value: dpr },
+      u_pointerSpot: { value: 0 },
       u_wave: { value: new THREE.Vector3(0, 0, -1) },
     };
     const bgMat = new THREE.ShaderMaterial({
@@ -153,6 +154,7 @@ export default function WebGLStage({
       u_pxRatio: { value: dpr },
       u_resolution: { value: new THREE.Vector2(width * dpr, height * dpr) },
       u_pointer: { value: new THREE.Vector2(0.5, 0.5) },
+      u_pointerSpot: { value: 0 },
     };
 
     const orbSolidMat = new THREE.ShaderMaterial({
@@ -225,6 +227,7 @@ export default function WebGLStage({
       u_pxRatio: { value: dpr },
       u_resolution: { value: new THREE.Vector2(width * dpr, height * dpr) },
       u_pointer: { value: new THREE.Vector2(0.5, 0.5) },
+      u_pointerSpot: { value: 0 },
     };
 
     const emblemSolidMat = new THREE.ShaderMaterial({
@@ -244,6 +247,8 @@ export default function WebGLStage({
     });
     let emblemHovered = false;
     let emblemHoverMix = 0;
+    let pointerSpotTarget = 0;
+    let pointerSpotMix = 0;
     let hasPointerMoved = false;
 
     let loadedEnvRT = null;
@@ -339,13 +344,17 @@ export default function WebGLStage({
     let clockElapsed = 0;
 
     const handlePointerMove = (e) => {
-      hasPointerMoved = true;
+      const isTouch = e.pointerType === 'touch';
+      if (!isTouch) {
+        hasPointerMoved = true;
+        pointerSpotTarget = 1;
+      }
       pointerTarget.set(
         e.clientX / Math.max(1, window.innerWidth),
         1 - e.clientY / Math.max(1, window.innerHeight)
       );
       emblemHovered =
-        e.pointerType !== 'touch' && Boolean(e.target?.closest?.('.footer__emblem-stage'));
+        !isTouch && Boolean(e.target?.closest?.('.footer__emblem-stage'));
 
       if (activePress && e.pointerId === activePress.pointerId) {
         if (Math.hypot(e.clientX - activePress.x, e.clientY - activePress.y) > TAP_SLOP_PX) {
@@ -354,7 +363,15 @@ export default function WebGLStage({
       }
     };
 
+    const handlePointerLeave = () => {
+      pointerSpotTarget = 0;
+      emblemHovered = false;
+    };
+
     const handlePointerDown = (e) => {
+      if (e.pointerType === 'touch') {
+        pointerSpotTarget = 0;
+      }
       if (!e.isPrimary || (e.button !== undefined && e.button !== 0)) return;
       if (e.target?.closest?.(INTERACTIVE_SELECTOR)) {
         activePress = null;
@@ -397,6 +414,7 @@ export default function WebGLStage({
     };
 
     window.addEventListener('pointermove', handlePointerMove, { passive: true });
+    document.addEventListener('mouseleave', handlePointerLeave);
     window.addEventListener('pointerdown', handlePointerDown, { passive: true });
     window.addEventListener('pointerup', handlePointerUp, { passive: true });
     window.addEventListener('pointercancel', handlePointerCancel, { passive: true });
@@ -440,9 +458,12 @@ export default function WebGLStage({
 
       const damp = 1 - Math.exp(-6 * dt);
       pointerCurrent.lerp(pointerTarget, damp);
+      pointerSpotMix += (pointerSpotTarget - pointerSpotMix) * Math.min(1, dt * 8);
 
       bgUniforms.u_pointer.value.copy(pointerCurrent);
+      bgUniforms.u_pointerSpot.value = pointerSpotMix;
       orbSharedUniforms.u_pointer.value.copy(pointerCurrent);
+      orbSharedUniforms.u_pointerSpot.value = pointerSpotMix;
       emblemSolidMat.uniforms.u_pointer.value.copy(pointerCurrent);
       emblemWireMat.uniforms.u_pointer.value.copy(pointerCurrent);
       bgUniforms.u_time.value = elapsed;
@@ -483,7 +504,11 @@ export default function WebGLStage({
       const footerEnter = st.footer;
       const heroOrbVisible = (st.portalRaw ?? st.portal) < 0.98 && st.aboutWhite < 0.85 && st.progress < 0.35;
       const footerTerrainVisible = footerEnter > 0.01;
-      const responsiveScale = Math.min(1, camera.aspect * 1.05);
+      const aspect = camera.aspect || 1;
+      const portraitFactor = 1 - smoothstep(0.6, 1.05, aspect);
+      const restResponsiveScale = Math.max(0.68, Math.min(1, aspect * 1.38));
+      const domeResponsiveScale = restResponsiveScale + (1 - restResponsiveScale) * domePush;
+      const heroYOffset = portraitFactor * 0.32 * (1 - smoothstep(0.0, 0.5, domeGrow));
 
       orbSharedUniforms.u_tunnel.value = tunnelVal;
       dustColor.setRGB(
@@ -495,9 +520,9 @@ export default function WebGLStage({
       if (heroOrbVisible) {
         orbGroup.visible = true;
         // During statement hold (domePush === 0), orb stays a poised central dark sphere (~0.92x) matching main site.
-        const scale = (0.76 + domeGrow * 0.16 + domePush * 2.75) * responsiveScale;
+        const scale = (0.76 + domeGrow * 0.16 + domePush * 2.75) * domeResponsiveScale;
         orbGroup.scale.setScalar(scale);
-        orbGroup.position.set(0, 0, domeGrow * 0.25 + domePush * 2.05);
+        orbGroup.position.set(0, heroYOffset, domeGrow * 0.25 + domePush * 2.05);
         orbGroup.rotation.y = elapsed * 0.16 + (pointerCurrent.x - 0.5) * 0.45 + st.progress * 7.5;
         orbGroup.rotation.x = (pointerCurrent.y - 0.5) * 0.35 + Math.sin(elapsed * 0.25) * 0.12;
         orbSharedUniforms.u_smoothSphere.value = smoothstep(0.08, 0.72, domeGrow);
@@ -506,7 +531,7 @@ export default function WebGLStage({
         orbSharedUniforms.u_alpha.value = 1 - smoothstep(0.45, 0.9, portalVal);
       } else if (footerTerrainVisible) {
         orbGroup.visible = true;
-        orbGroup.scale.setScalar(2.6 * responsiveScale);
+        orbGroup.scale.setScalar(2.6 * restResponsiveScale);
         orbGroup.position.set(0, -4.35 + footerEnter * 0.92, 0.5);
         orbGroup.rotation.y = elapsed * 0.09;
         orbGroup.rotation.x = 0.22;
@@ -540,7 +565,7 @@ export default function WebGLStage({
         emblemGroup.position.set(0, 1.04 - (1 - emblemFade) * 0.28, 0.8);
         emblemGroup.rotation.y = Math.sin(elapsed * 0.55) * 0.4 + (pointerCurrent.x - 0.5) * 0.55;
         emblemGroup.rotation.x = Math.sin(elapsed * 0.7) * 0.1 + (pointerCurrent.y - 0.5) * 0.25;
-        emblemGroup.scale.setScalar((0.8 + emblemFade * 0.2) * responsiveScale);
+        emblemGroup.scale.setScalar((0.8 + emblemFade * 0.2) * restResponsiveScale);
       } else {
         emblemGroup.visible = false;
       }
@@ -562,6 +587,7 @@ export default function WebGLStage({
       disposed = true;
       renderer.setAnimationLoop(null);
       window.removeEventListener('pointermove', handlePointerMove);
+      document.removeEventListener('mouseleave', handlePointerLeave);
       window.removeEventListener('pointerdown', handlePointerDown);
       window.removeEventListener('pointerup', handlePointerUp);
       window.removeEventListener('pointercancel', handlePointerCancel);

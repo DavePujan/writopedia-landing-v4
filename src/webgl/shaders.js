@@ -52,6 +52,7 @@ uniform float u_tunnel;
 uniform float u_audioLevel;
 uniform float u_audioPunch;
 uniform float u_pxRatio;
+uniform float u_pointerSpot;
 uniform vec3 u_wave;
 
 ${TRIANGLE_COMMON_GLSL}
@@ -100,9 +101,9 @@ void main() {
 
   vec2 ptrPx = u_pointer * view;
   float ptrDistPx = length(hCc - ptrPx);
-  float hoverZone = 1.0 - smoothstep(18.0, 175.0, ptrDistPx);
+  float hoverZone = (1.0 - smoothstep(18.0, 175.0, ptrDistPx)) * u_pointerSpot;
   vec2 ptrDiff = p - (u_pointer - 0.5) * vec2(aspect, 1.0) * 2.0;
-  float ptrGlow = exp(-dot(ptrDiff, ptrDiff) * 2.2) * 0.42;
+  float ptrGlow = exp(-dot(ptrDiff, ptrDiff) * 2.2) * 0.42 * u_pointerSpot;
 
   vec3 cShadowFold = vec3(0.845, 0.808, 0.718); // #D7CEB7 Warm Sand-Taupe
   vec3 cCreamMid = vec3(0.956, 0.941, 0.898);   // #F4F0E5 Warm Creamish Base
@@ -238,6 +239,7 @@ uniform float u_tunnel;
 uniform float u_pxRatio;
 uniform vec2 u_resolution;
 uniform vec2 u_pointer;
+uniform float u_pointerSpot;
 uniform float u_isWirePass;
 
 varying vec2 vUv;
@@ -258,8 +260,8 @@ void main() {
 
   vec2 pointerPx = u_pointer * view;
   float ptrDist = length(cc - pointerPx);
-  float ptrReveal = 1.0 - smoothstep(20.0, 125.0, ptrDist);
-  float inSpot = step(ptrDist, 108.0);
+  float ptrReveal = (1.0 - smoothstep(20.0, 125.0, ptrDist)) * u_pointerSpot;
+  float inSpot = step(ptrDist, 108.0) * u_pointerSpot;
 
   if (u_break > 0.001) {
     float n = length((cc - view * 0.5) / (max(view.x, view.y) * 0.5)) * 0.82 + hash21(cell) * 0.18;
@@ -335,6 +337,7 @@ uniform float u_hoverSpot;
 uniform float u_pxRatio;
 uniform vec2 u_resolution;
 uniform vec2 u_pointer;
+uniform float u_pointerSpot;
 uniform float u_isWirePass;
 
 varying vec3 vNormal;

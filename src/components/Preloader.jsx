@@ -43,6 +43,15 @@ export default function Preloader({ targetProgress, onFinished }) {
 
   return (
     <div className={`preloader ${done ? 'is-done' : ''}`} aria-hidden={done}>
+      <img
+        src="/logos/writopedia/logo-full-on-light.png"
+        alt="Writopedia"
+        width={1400}
+        height={329}
+        decoding="sync"
+        loading="eager"
+        className="preloader__logo"
+      />
       <div className="preloader__digits" aria-hidden="true">
         {str.split('').map((ch, idx) => (
           <span key={idx} className="preloader__digit-col">

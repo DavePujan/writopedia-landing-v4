@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { AUDIO_TRACKS, NAV_ITEMS } from '../data/writopedia.js';
 import TriangleCoverCanvas from './TriangleCoverCanvas.jsx';
 
@@ -18,19 +18,6 @@ function LetterRollLink({ label, href, onClick }) {
   );
 }
 
-const WORDMARK_GLYPHS = [
-  ['w', 'ω'],
-  ['r', 'ρ'],
-  ['i', 'ι'],
-  ['t', 'τ'],
-  ['o', 'ό'],
-  ['p', 'π'],
-  ['e', 'ε'],
-  ['d', 'δ'],
-  ['i', 'ι'],
-  ['a', 'α'],
-];
-
 export default function PersistentFrame({
   activeChapter,
   tourState,
@@ -47,41 +34,8 @@ export default function PersistentFrame({
 }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [slowDownMsg, setSlowDownMsg] = useState(false);
-  const [wordmarkAnimating, setWordmarkAnimating] = useState(false);
   const [tourHover, setTourHover] = useState(false);
   const lastToggleRef = useRef(0);
-  const animTimerRef = useRef(0);
-
-  const triggerWordmarkWave = useCallback(() => {
-    setWordmarkAnimating(false);
-    clearTimeout(animTimerRef.current);
-    requestAnimationFrame(() => {
-      setWordmarkAnimating(true);
-      // 3000ms keyframe + 9 * 110ms stagger = 3990ms total
-      animTimerRef.current = window.setTimeout(() => {
-        setWordmarkAnimating(false);
-      }, 4200);
-    });
-  }, []);
-
-  // Replicates apekon.com scheduler: 700ms initial wave, hover trigger, random 8-20s repeat
-  useEffect(() => {
-    const initialTimer = window.setTimeout(triggerWordmarkWave, 700);
-    let randomTimer = 0;
-    const scheduleNext = () => {
-      const delay = 8000 + Math.random() * 12000;
-      randomTimer = window.setTimeout(() => {
-        triggerWordmarkWave();
-        scheduleNext();
-      }, delay);
-    };
-    scheduleNext();
-    return () => {
-      clearTimeout(initialTimer);
-      clearTimeout(randomTimer);
-      clearTimeout(animTimerRef.current);
-    };
-  }, [triggerWordmarkWave]);
 
   useEffect(() => {
     document.documentElement.classList.toggle('menu-mode', menuOpen);
@@ -116,23 +70,25 @@ export default function PersistentFrame({
             href="#hero"
             className="header__logo"
             aria-label="Writopedia Home"
-            onMouseEnter={triggerWordmarkWave}
             onClick={(e) => handleLinkClick(e, '#hero')}
           >
-            <span
-              className={`header__wordmark header__logo-img ${wordmarkAnimating ? 'is-animating' : ''}`}
+            <img
+              src="/logos/writopedia/logo-full-on-light.png"
+              alt="Writopedia"
+              width={1400}
+              height={329}
+              decoding="sync"
+              className="header__logo-img header__logo-img--light"
+            />
+            <img
+              src="/logos/writopedia/logo-full-on-dark.png"
+              alt=""
               aria-hidden="true"
-            >
-              {WORDMARK_GLYPHS.map(([latin, greek], idx) => (
-                <span key={idx} className="header__wordmark-char">
-                  <span className="header__wordmark-track" style={{ '--i': idx }}>
-                    <span>{latin}</span>
-                    <span>{greek}</span>
-                    <span>{latin}</span>
-                  </span>
-                </span>
-              ))}
-            </span>
+              width={1400}
+              height={329}
+              decoding="sync"
+              className="header__logo-img header__logo-img--dark"
+            />
           </a>
 
           <nav id="site-nav" className="header__nav" aria-label="Main navigation">
@@ -169,8 +125,19 @@ export default function PersistentFrame({
               onClick={(e) => handleLinkClick(e, '#hero')}
             >
               <img
-                src="/icons/monogram-mark.png"
-                alt="Writopedia monogram"
+                src="/logos/writopedia/mark-on-light.png"
+                alt="Writopedia mark"
+                width={256}
+                height={256}
+                className="page-emblem__img page-emblem__img--light"
+              />
+              <img
+                src="/logos/writopedia/mark-on-dark.png"
+                alt=""
+                aria-hidden="true"
+                width={256}
+                height={256}
+                className="page-emblem__img page-emblem__img--dark"
               />
             </a>
             <div className={`frame__section ${activeChapter.label ? 'is-visible' : ''}`}>

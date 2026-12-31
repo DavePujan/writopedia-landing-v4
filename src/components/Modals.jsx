@@ -279,7 +279,7 @@ function formatVideoTime(sec) {
 
 const SPEED_OPTIONS = [1, 1.25, 1.5, 2, 0.75];
 
-export function ShowreelModal({ open, onClose, src = '/videos/agenticai.mp4' }) {
+export function ShowreelModal({ open, onClose, src = '/videos/showreel.mp4', poster = '/videos/showreel-poster.webp' }) {
   const cardRef = useRef(null);
   const stageRef = useRef(null);
   const videoRef = useRef(null);
@@ -489,7 +489,7 @@ export function ShowreelModal({ open, onClose, src = '/videos/agenticai.mp4' }) 
           <div className="showreel-title-wrap">
             <span className="showreel-eyebrow">WRITOPEDIA · SHOWREEL</span>
             <h3 id="showreel-modal-title" className="showreel-title">
-              Agentic AI &amp; Visual Craft
+              AI Visuals &amp; Creative Reel
             </h3>
           </div>
           <button
@@ -512,6 +512,7 @@ export function ShowreelModal({ open, onClose, src = '/videos/agenticai.mp4' }) 
               ref={videoRef}
               className="showreel-video"
               src={src}
+              poster={poster}
               preload="metadata"
               playsInline
               webkit-playsinline="true"

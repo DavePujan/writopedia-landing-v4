@@ -44,10 +44,10 @@ export default function Preloader({ targetProgress, onFinished }) {
   return (
     <div className={`preloader ${done ? 'is-done' : ''}`} aria-hidden={done}>
       <img
-        src="/logos/writopedia/logo-full-on-light.png"
-        alt="Writopedia"
-        width={1400}
-        height={329}
+        src="/logos/writopedia/logo-tagline-on-light.webp"
+        alt="Writopedia — Beyond Writing"
+        width={800}
+        height={275}
         decoding="sync"
         loading="eager"
         className="preloader__logo"

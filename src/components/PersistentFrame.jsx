@@ -73,19 +73,19 @@ export default function PersistentFrame({
             onClick={(e) => handleLinkClick(e, '#hero')}
           >
             <img
-              src="/logos/writopedia/logo-full-on-light.png"
+              src="/logos/writopedia/logo-full-on-light.webp"
               alt="Writopedia"
-              width={1400}
-              height={329}
+              width={760}
+              height={256}
               decoding="sync"
               className="header__logo-img header__logo-img--light"
             />
             <img
-              src="/logos/writopedia/logo-full-on-dark.png"
+              src="/logos/writopedia/logo-full-on-dark.webp"
               alt=""
               aria-hidden="true"
-              width={1400}
-              height={329}
+              width={760}
+              height={256}
               decoding="sync"
               className="header__logo-img header__logo-img--dark"
             />
@@ -125,19 +125,11 @@ export default function PersistentFrame({
               onClick={(e) => handleLinkClick(e, '#hero')}
             >
               <img
-                src="/logos/writopedia/mark-on-light.png"
+                src="/logos/writopedia/mark-orb.webp"
                 alt="Writopedia mark"
                 width={256}
                 height={256}
-                className="page-emblem__img page-emblem__img--light"
-              />
-              <img
-                src="/logos/writopedia/mark-on-dark.png"
-                alt=""
-                aria-hidden="true"
-                width={256}
-                height={256}
-                className="page-emblem__img page-emblem__img--dark"
+                className="page-emblem__img"
               />
             </a>
             <div className={`frame__section ${activeChapter.label ? 'is-visible' : ''}`}>
